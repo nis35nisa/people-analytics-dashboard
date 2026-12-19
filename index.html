@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Kişiselleştirilebilir İK analitiği ve çalışan devir hızı dashboard'u.">
+<title>People Analytics | İK Analitik Platformu</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#f1f5f9;--card:#fff;--text:#17243b;--muted:#64748b;--primary:#4f46e5;--teal:#0d9488;--red:#dc2626;--border:#e2e8f0}
+body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{background:linear-gradient(120deg,#111c35,#312e81);color:white;padding:32px 5%}
+header small{color:#a5b4fc;letter-spacing:2px;font-weight:700}
+header p{color:#cbd5e1;margin:6px 0 0}
+h1{margin:8px 0;font-size:clamp(25px,4vw,42px)}
+h2{font-size:21px;margin:0 0 14px}h3{font-size:17px}
+p{line-height:1.6}
+main{max-width:1500px;margin:auto;padding:22px 4%}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;box-shadow:0 3px 12px #17243b08;min-width:0}
+.toolbar,.actions,.tabs{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.toolbar,.tabs{margin-bottom:18px}
+label,.muted{font-size:13px;color:var(--muted);line-height:1.6}
+label{display:block;font-weight:600;margin-bottom:6px}
+input,select,button{font:inherit;border-radius:9px;padding:10px 13px;max-width:100%}
+input,select{background:white;border:1px solid #cbd5e1;color:var(--text)}
+button{background:var(--primary);color:white;border:0;cursor:pointer;font-weight:600}
+button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:not-allowed}
+button.secondary,.tabs button{background:#e8eaff;color:var(--primary)}
+button.danger{background:#fee2e2;color:#b91c1c}
+.tabs button.active{background:var(--primary);color:white}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.metric{font-size:clamp(23px,3vw,36px);font-weight:800;color:var(--primary);margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.full{grid-column:1/-1}[hidden]{display:none!important}
+.bar-row{margin:14px 0}.bar-label{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:5px}
+.track{height:14px;background:#e2e8f0;border-radius:6px;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,#4f46e5,#818cf8);border-radius:6px}
+.fill.teal{background:linear-gradient(90deg,#0d9488,#5eead4)}
+.insight{padding:13px;border-left:4px solid var(--primary);background:#eef2ff;margin:9px 0;border-radius:8px;line-height:1.6}
+.notice{padding:12px;border-radius:10px;background:#fffbeb;color:#854d0e;font-size:13px;line-height:1.6;margin:12px 0}
+.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:11px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{background:#f1f5f9;color:#475569}td button{padding:6px 10px;font-size:12px}
+.form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.form-grid input,.form-grid select{width:100%}
+dialog{border:1px solid var(--border);border-radius:18px;padding:24px;width:min(650px,94vw);color:var(--text);max-height:90vh;overflow:auto}
+dialog::backdrop{background:#0f172a88}.form-error{color:var(--red);font-size:13px;margin-top:12px}
+#status{position:fixed;bottom:18px;right:18px;background:#17243b;color:white;border-radius:10px;padding:12px 18px;max-width:90vw;z-index:20}
+pre{white-space:pre-wrap;word-break:break-word;background:#111c35;color:#dbeafe;padding:18px;border-radius:12px;line-height:1.6}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:22px}
+@media(max-width:950px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.form-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:500px){.form-grid{grid-template-columns:1fr}.toolbar>div{width:100%}.toolbar select{width:100%}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header><small>PEOPLE ANALYTICS</small><h1 id="companyTitle">İK Analitik Merkezi</h1><p>İş gücü analizi ve yönetici karar destek platformu</p></header>
+<main>
+<div class="card toolbar">
+  <div><label for="year">Analiz yılı</label><select id="year"></select></div>
+  <div><label for="department">Departman</label><select id="department"></select></div>
+  <button id="resetFilters" class="secondary">Filtreleri sıfırla</button>
+  <button id="openSettings" class="secondary">⚙ Şirket ayarları</button>
+  <span class="muted" id="dataStatus"></span>
+</div>
+<nav class="tabs" aria-label="Analiz sekmeleri">
+  <button class="active" data-tab="overview">Genel Bakış</button>
+  <button data-tab="analysis">Çalışan Analizi</button>
+  <button data-tab="management">Veri Yönetimi</button>
+  <button data-tab="report">Yönetici Raporu</button>
+  <button data-tab="method">Yöntem</button>
+</nav>
+<div class="kpis">
+  <div class="card"><div class="muted">Başlangıç çalışan</div><div class="metric" id="kStart">0</div></div>
+  <div class="card"><div class="muted">Dönem sonu çalışan</div><div class="metric" id="kEnd">0</div></div>
+  <div class="card"><div class="muted">Ayrılan çalışan</div><div class="metric" id="kExit" style="color:var(--red)">0</div></div>
+  <div class="card"><div class="muted">Yeni işe giriş</div><div class="metric" id="kHire" style="color:var(--teal)">0</div></div>
+  <div class="card"><div class="muted">Devir hızı</div><div class="metric" id="kRate">—</div><div class="muted" id="targetStatus"></div></div>
+</div>
+<section id="overview">
+  <div class="grid">
+    <div class="card"><h2>Departman Bazlı Devir</h2><div class="muted">Dönemsel çalışan devir hızı (%)</div><div id="deptBars"></div></div>
+    <div class="card"><h2>Aylık Devir Trendi</h2><div class="muted">Her ayın kendi çalışan ortalamasına göre hesaplanır.</div><div id="monthBars"></div></div>
+    <div class="card full"><h2>Otomatik Analist Bulguları</h2><div id="insights"></div></div>
+    <div class="card full"><h2>Departman Performans Tablosu</h2>
+      <div class="table-wrap"><table><thead><tr><th>Departman</th><th>Başlangıç</th><th>Bitiş</th><th>Giriş</th><th>Ayrılan</th><th>Devir %</th></tr></thead><tbody id="deptTable"></tbody></table></div>
+    </div>
+  </div>
+</section>
+<section id="analysis" hidden>
+  <div class="grid">
+    <div class="card"><h2>Kıdem Dağılımı</h2><div class="muted">Dönem sonunda veya ayrılışta kıdem</div><div id="tenureBars"></div></div>
+    <div class="card"><h2>Ücret Dağılımı</h2><div class="muted">Seçili dönemde çalışmış kişiler</div><div id="salaryBars"></div></div>
+    <div class="card full"><h2>Memnuniyet ve Ayrılma Analizi</h2>
+      <div class="table-wrap"><table><thead><tr><th>Memnuniyet</th><th>Fazla mesai</th><th>Çalışan</th><th>Ayrılan</th><th>Ayrılma payı</th></tr></thead><tbody id="satTable"></tbody></table></div>
+      <div class="notice">Ayrılma payı, dönem içinde ayrılanların dönemle kesişen çalışan kayıtlarına oranıdır. Dönemsel devir hızından farklıdır.</div>
+    </div>
+  </div>
+</section>
+<section id="management" hidden>
+  <div class="card"><h2>Çalışan Veri Yönetimi</h2>
+    <div class="actions">
+      <button id="addEmployee">+ Çalışan ekle</button>
+      <button class="secondary" id="importBtn">CSV yükle</button>
+      <button class="secondary" id="exportEmployees">Çalışanları CSV indir</button>
+      <button class="secondary" id="templateBtn">CSV şablonu</button>
+      <input id="fileInput" type="file" accept=".csv,text/csv" hidden>
+    </div>
+    <div class="notice">Veriler yalnızca bu tarayıcıda saklanır. Ortak şirket kullanımı için merkezi veri sistemi gerekir. CSV yedeği alın. Herkese açık bir cihazda gerçek çalışan verisi kullanmayın.</div>
+    <div style="margin:14px 0"><label for="search">Çalışan veya departman ara</label><input id="search" placeholder="ID veya departman"></div>
+    <div class="table-wrap"><table><thead><tr><th>ID</th><th>Departman</th><th>İşe giriş</th><th>Ayrılış</th><th>Ücret</th><th>Memnuniyet</th><th>Mesai</th><th>İşlem</th></tr></thead><tbody id="employeeTable"></tbody></table></div>
+    <div class="actions" style="margin-top:16px"><button class="secondary" id="prevPage">Önceki</button><span class="muted" id="pageInfo"></span><button class="secondary" id="nextPage">Sonraki</button></div>
+  </div>
+</section>
+<section id="report" hidden>
+  <div class="card"><h2>İK Yönetici Raporu</h2><div class="actions"><button id="downloadReport">Markdown indir</button><button class="secondary" id="downloadSummary">Departman CSV indir</button></div><pre id="reportText"></pre></div>
+</section>
+<section id="method" hidden>
+  <div class="card"><h2>Analiz Metodolojisi</h2>
+    <h3>Çalışan devir hızı</h3><pre>Devir (%) = Ayrılan / ((Başlangıç + Bitiş) / 2) × 100</pre>
+    <p class="muted">Başlangıç sayısı dönem başlamadan hemen önceki, bitiş sayısı dönem sonundaki aktif çalışan sayısıdır. Ayrılış tarihi çalışanın aktif olmadığı ilk gün olarak kabul edilir. Payda sıfırsa oran hesaplanmaz.</p>
+    <h3>Veri sınırlılıkları</h3>
+    <p class="muted">Başlangıç ve bitiş ortalaması yaklaşık çalışan sayısıdır. Departman, ücret ve memnuniyet bilgileri her kayıt için sabit kabul edilir. İlişkiler nedensellik göstermez. Tarihsel departman değişiklikleri ayrıca modellenmelidir.</p>
+    <h3>CSV biçimi</h3><pre>id,departman,ise_giris,ayrilis,aylik_ucret,memnuniyet,fazla_mesai
+C001,Satış,2024-01-15,,45000,4,0</pre>
+    <p class="muted">Tarihler YYYY-MM-DD biçiminde olmalıdır. Ayrılmamış çalışanlarda ayrilis alanını boş bırakın. Fazla mesai için 0 veya 1 kullanın. Ücret alanında binlik ayırıcı kullanmayın. CSV virgül veya noktalı virgül ile ayrılabilir.</p>
+    <h3>Sentetik veri</h3><p class="muted">Başlangıçta sabit rastgelelik tohumu ile üretilen 500 sentetik çalışan kaydı kullanılır.</p>
+    <h3>Teknolojiler</h3><p class="muted">HTML · CSS · JavaScript · LocalStorage</p>
+  </div>
+</section>
+</main>
+<dialog id="employeeDialog"><form id="employeeForm">
+  <h2 id="formTitle">Çalışan ekle</h2>
+  <div class="form-grid">
+    <div><label for="empId">Çalışan ID</label><input id="empId" required maxlength="80"></div>
+    <div><label for="empDept">Departman</label><input id="empDept" required list="deptOptions" maxlength="100"><datalist id="deptOptions"></datalist></div>
+    <div><label for="empHire">İşe giriş</label><input id="empHire" type="date" required></div>
+    <div><label for="empExit">Ayrılış</label><input id="empExit" type="date"></div>
+    <div><label for="empSalary">Aylık ücret (₺)</label><input id="empSalary" type="number" min="0" step="0.01" required></div>
+    <div><label for="empSat">Memnuniyet (1–5)</label><input id="empSat" type="number" min="1" max="5" step="1" required></div>
+    <div><label for="empOt">Fazla mesai</label><select id="empOt"><option value="0">Hayır</option><option value="1">Evet</option></select></div>
+  </div>
+  <div id="employeeError" class="form-error" role="alert"></div>
+  <div class="actions" style="margin-top:18px"><button type="submit">Kaydet</button><button type="button" class="secondary" id="cancelEmployee">Vazgeç</button></div>
+</form></dialog>
+<dialog id="settingsDialog"><form id="settingsForm">
+  <h2>Şirket Ayarları</h2>
+  <p><label for="companyName">Şirket adı</label><input id="companyName" required maxlength="80"></p>
+  <p><label for="targetRate">Yıllık hedef devir oranı (%)</label><input id="targetRate" type="number" min="0" max="1000" step="0.1" required></p>
+  <div class="muted">Hedef oran şirketinizin belirlediği yıllık eşiktir.</div>
+  <div class="actions" style="margin-top:16px"><button type="submit">Ayarları kaydet</button><button type="button" id="cancelSettings" class="secondary">Vazgeç</button></div>
+</form></dialog>
+<div id="status" hidden role="status"></div>
+<footer>People Analytics · İK Analitik Platformu · Nisa Nur Bayburt</footer>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const STORAGE_KEY="people-analytics-v2", PAGE_SIZE=25;
+const DEPTS=["Üretim","Satış","Kalite","Bilgi Teknolojileri","İnsan Kaynakları","Lojistik"];
+const CSV_HEADERS=["id","departman","ise_giris","ayrilis","aylik_ucret","memnuniyet","fazla_mesai"];
+const format=n=>new Intl.NumberFormat("tr-TR",{maximumFractionDigits:2}).format(n);
+const pct=n=>n===null?"Hesaplanamadı":"%"+format(n);
+let toastTimer,page=0,editingId=null,currentReport="",currentDeptStats=[];
+function notify(message){
+  $("status").textContent=message;$("status").hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$("status").hidden=true},3500);
+}
+function seededRandom(seed){
+  let state=seed>>>0;
+  return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
+}
+function generateSample(){
+  const rand=seededRandom(42),data=[],first=Date.parse("2022-01-01"),last=Date.parse("2025-12-31"),day=86400000;
+  const dateString=ms=>new Date(ms).toISOString().slice(0,10);
+  for(let i=1;i<=500;i++){
+    const index=Math.floor(rand()*DEPTS.length);
+    const hire=first+Math.floor(rand()*((last-first)/day+1))*day;
+    const overtime=rand()<.4?1:0;
+    const satisfaction=Math.max(1,Math.min(5,Math.round(2+rand()*3-overtime*.7)));
+    const probability=.12+index*.015+overtime*.07+(satisfaction<=2?.15:0);
+    let exit="";
+    if(hire+30*day<=last&&rand()<probability){
+      const earliest=hire+30*day;
+      exit=dateString(earliest+Math.floor(rand()*((last-earliest)/day+1))*day);
+    }
+    data.push({id:"C"+String(i).padStart(4,"0"),dept:DEPTS[index],hire:dateString(hire),exit,
+      salary:Math.round((38000+index*4500+rand()*18000)/500)*500,sat:satisfaction,ot:overtime});
+  }
+  return data;
+}
+function validDate(value){
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const ms=Date.parse(value);
+  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value;
+}
+function validateEmployee(r){
+  if(!r||typeof r.id!=="string"||!r.id.trim()||typeof r.dept!=="string"||!r.dept.trim())
+    throw new Error("ID ve departman zorunludur.");
+  if(!validDate(r.hire))throw new Error("İşe giriş tarihi geçersiz.");
+  if(typeof r.exit!=="string"||(r.exit&&(!validDate(r.exit)||r.exit<=r.hire)))
+    throw new Error("Ayrılış tarihi girişten sonra olmalıdır.");
+  if(!Number.isFinite(r.salary)||r.salary<0)throw new Error("Ücret geçersiz.");
+  if(!Number.isInteger(r.sat)||r.sat<1||r.sat>5)throw new Error("Memnuniyet 1–5 arasında olmalıdır.");
+  if(![0,1].includes(r.ot))throw new Error("Fazla mesai 0 veya 1 olmalıdır.");
+}
+function initialState(){return {company:"İK Analitik Merkezi",target:15,sample:true,employees:generateSample()}}
+function loadState(){
+  try{
+    const saved=localStorage.getItem(STORAGE_KEY);
+    if(!saved)return initialState();
+    const parsed=JSON.parse(saved);
+    if(!Array.isArray(parsed.employees))throw new Error("Kayıt biçimi geçersiz.");
+    parsed.employees.forEach(validateEmployee);
+    if(new Set(parsed.employees.map(r=>r.id)).size!==parsed.employees.length)throw new Error("Tekrarlı ID.");
+    return {company:typeof parsed.company==="string"&&parsed.company.trim()?parsed.company:"İK Analitik Merkezi",
+      target:Number.isFinite(parsed.target)&&parsed.target>=0&&parsed.target<=1000?parsed.target:15,
+      sample:Boolean(parsed.sample),employees:parsed.employees};
+  }catch(err){notify("Yerel kayıt okunamadı. Örnek veri açıldı.");return initialState()}
+}
+let state=loadState();
+function saveAndRender(message){
+  let saved=false;
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));saved=true}catch(err){notify("Tarayıcıya kayıt yapılamadı. CSV yedeği alın.")}
+  refreshFilters();render();if(saved)notify(message);
+}
+function inPeriod(date,start,end){return Boolean(date&&date>=start&&date<=end)}
+function calculateKPIs(rows,start,end){
+  const beginning=rows.filter(r=>r.hire<start&&(!r.exit||r.exit>=start)).length;
+  const ending=rows.filter(r=>r.hire<=end&&(!r.exit||r.exit>end)).length;
+  const exits=rows.filter(r=>inPeriod(r.exit,start,end)).length;
+  const hires=rows.filter(r=>inPeriod(r.hire,start,end)).length;
+  const average=(beginning+ending)/2;
+  return {beginning,ending,exits,hires,average,rate:average>0?exits/average*100:null};
+}
+function getDepartments(){return [...new Set(state.employees.map(r=>r.dept))].sort((a,b)=>a.localeCompare(b,"tr"))}
+function getAvailableYears(){
+  const years=new Set(),current=new Date().getFullYear();
+  state.employees.forEach(r=>{
+    const first=Number(r.hire.slice(0,4)),last=r.exit?Number(r.exit.slice(0,4)):current;
+    for(let y=first;y<=Math.max(first,last);y++)years.add(y);
+  });
+  if(!years.size)years.add(current);
+  return [...years].sort((a,b)=>b-a);
+}
+function refreshFilters(){
+  const oldDept=$("department").value,oldYear=$("year").value;
+  $("department").replaceChildren();
+  $("department").add(new Option("Tümü","Tümü"));
+  getDepartments().forEach(d=>$("department").add(new Option(d,d)));
+  if([...$("department").options].some(o=>o.value===oldDept))$("department").value=oldDept;
+  const years=getAvailableYears(),current=new Date().getFullYear();
+  $("year").replaceChildren();
+  years.forEach(y=>$("year").add(new Option(String(y),String(y))));
+  if(years.some(y=>String(y)===oldYear))$("year").value=oldYear;
+  else $("year").value=String(years.find(y=>y<current)??years[0]);
+  $("deptOptions").replaceChildren();
+  getDepartments().forEach(d=>{const o=document.createElement("option");o.value=d;$("deptOptions").appendChild(o)});
+}
+function getPeriod(){
+  const year=Number($("year").value),dept=$("department").value;
+  return {year,dept,rows:state.employees.filter(r=>dept==="Tümü"||r.dept===dept),start:year+"-01-01",end:year+"-12-31"};
+}
+function departmentStats(p){
+  return [...new Set(p.rows.map(r=>r.dept))].map(dept=>({dept,...calculateKPIs(p.rows.filter(r=>r.dept===dept),p.start,p.end)}));
+}
+function bars(id,items,style=""){
+  const parent=$(id);parent.replaceChildren();
+  if(!items.length){parent.textContent="Gösterilecek veri bulunamadı.";return}
+  const max=Math.max(1,...items.map(x=>x.value).filter(x=>x!==null&&Number.isFinite(x)));
+  items.forEach(item=>{
+    const row=document.createElement("div"),label=document.createElement("div"),name=document.createElement("span"),value=document.createElement("strong");
+    row.className="bar-row";label.className="bar-label";name.textContent=item.label;
+    value.textContent=item.text??(item.value===null?"—":format(item.value));label.append(name,value);
+    const track=document.createElement("div"),fill=document.createElement("div");
+    track.className="track";fill.className="fill "+style;fill.style.width=(item.value===null?0:item.value/max*100)+"%";
+    track.appendChild(fill);row.append(label,track);parent.appendChild(row);
+  });
+}
+function addRow(id,values){
+  const tr=document.createElement("tr");
+  values.forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});
+  $(id).appendChild(tr);return tr;
+}
+function generateInsights(k,depts){
+  const f=["Seçili dönemde "+k.hires+" işe giriş ve "+k.exits+" ayrılma kaydedildi."];
+  f.push(k.rate===null?"Ortalama çalışan sayısı sıfır olduğu için devir hesaplanamadı.":"Yıllık devir hızı "+pct(k.rate)+". Şirket hedefi "+pct(state.target)+".");
+  const ranked=depts.filter(d=>d.rate!==null).sort((a,b)=>b.rate-a.rate);
+  if(ranked.length){const top=ranked[0];f.push("En yüksek hesaplanan oran "+top.dept+" departmanında "+pct(top.rate)+". Ayrılan kişi sayısı "+top.exits+".")}
+  f.push("Departman karşılaştırmalarında çalışan sayıları ve önceki dönemler de incelenmelidir.");return f;
+}
+function renderEmployeeAnalysis(cohort,p){
+  const tenure=[0,0,0,0],salary=[0,0,0,0,0];
+  cohort.forEach(r=>{
+    const finish=r.exit&&r.exit<p.end?r.exit:p.end;
+    const years=(Date.parse(finish)-Date.parse(r.hire))/(86400000*365.25);
+    tenure[years<1?0:years<3?1:years<5?2:3]++;
+    salary[r.salary<35000?0:r.salary<45000?1:r.salary<60000?2:r.salary<80000?3:4]++;
+  });
+  bars("tenureBars",["0–1 yıl","1–3 yıl","3–5 yıl","5+ yıl"].map((label,i)=>({label,value:tenure[i]})),"teal");
+  bars("salaryBars",["<35.000 ₺","35.000–45.000 ₺","45.000–60.000 ₺","60.000–80.000 ₺","80.000 ₺ ve üzeri"].map((label,i)=>({label,value:salary[i]})));
+  $("satTable").replaceChildren();
+  for(let sat=1;sat<=5;sat++)for(let ot=0;ot<=1;ot++){
+    const group=cohort.filter(r=>r.sat===sat&&r.ot===ot);
+    if(!group.length)continue;
+    const exits=group.filter(r=>inPeriod(r.exit,p.start,p.end)).length;
+    addRow("satTable",[sat,ot?"Evet":"Hayır",group.length,exits,pct(exits/group.length*100)]);
+  }
+}
+function render(){
+  const p=getPeriod(),k=calculateKPIs(p.rows,p.start,p.end),depts=departmentStats(p);
+  const cohort=p.rows.filter(r=>r.hire<=p.end&&(!r.exit||r.exit>=p.start));
+  const findings=generateInsights(k,depts);currentDeptStats=depts;
+  $("companyTitle").textContent=state.company;
+  $("dataStatus").textContent=format(state.employees.length)+" kayıt · "+(state.sample?"Sentetik veri":"Kullanıcı verisi");
+  $("kStart").textContent=format(k.beginning);$("kEnd").textContent=format(k.ending);
+  $("kExit").textContent=format(k.exits);$("kHire").textContent=format(k.hires);$("kRate").textContent=pct(k.rate);
+  $("targetStatus").textContent=k.rate===null?"Hedef karşılaştırması yok":"Yıllık hedef: "+pct(state.target)+(k.rate>state.target?" · Hedef üstü":" · Hedef içinde");
+  $("kRate").style.color=k.rate!==null&&k.rate>state.target?"var(--red)":"var(--primary)";
+  bars("deptBars",depts.map(d=>({label:d.dept,value:d.rate,text:pct(d.rate)})));
+  const months=["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+  bars("monthBars",months.map((label,i)=>{
+    const m=String(i+1).padStart(2,"0"),last=new Date(Date.UTC(p.year,i+1,0)).getUTCDate();
+    const rate=calculateKPIs(p.rows,p.year+"-"+m+"-01",p.year+"-"+m+"-"+last).rate;
+    return {label,value:rate,text:pct(rate)};
+  }),"teal");
+  $("deptTable").replaceChildren();depts.forEach(d=>addRow("deptTable",[d.dept,d.beginning,d.ending,d.hires,d.exits,pct(d.rate)]));
+  $("insights").replaceChildren();findings.forEach(f=>{const div=document.createElement("div");div.className="insight";div.textContent=f;$("insights").appendChild(div)});
+  renderEmployeeAnalysis(cohort,p);
+  currentReport=["# İK Yönetici Raporu","","Şirket: "+state.company,"Yıl: "+p.year,"Departman: "+p.dept,
+    "Veri türü: "+(state.sample?"Sentetik":"Kullanıcı verisi"),"","## KPI Özeti",
+    "- Başlangıç çalışan: "+k.beginning,"- Bitiş çalışan: "+k.ending,"- Yeni işe giriş: "+k.hires,
+    "- Ayrılan: "+k.exits,"- Ortalama çalışan: "+format(k.average),"- Devir hızı: "+pct(k.rate),
+    "- Yıllık hedef: "+pct(state.target),"","## Analist Bulguları",...findings.map(f=>"- "+f),
+    "","## Departman Sonuçları",...depts.map(d=>"- "+d.dept+": "+pct(d.rate)+" (ayrılan: "+d.exits+", ortalama çalışan: "+format(d.average)+")"),
+    "","## Önerilen İncelemeler","- Ayrılma nedenlerini çıkış görüşmeleriyle araştırın.",
+    "- Fazla mesai ve memnuniyet ilişkilerini grup büyüklükleriyle değerlendirin.",
+    "- Yeni çalışanların uyum sürecini inceleyin.","- Departman sonuçlarını önceki dönemlerle karşılaştırın.",
+    "","## Yöntem","Devir = Ayrılan / ((Başlangıç + Bitiş) / 2) × 100",
+    "","## Sınırlılıklar","İlişkiler nedensellik göstermez.","Ortalama çalışan sayısı iki dönem uç noktasından tahmin edilir.",
+    "Çalışan özellikleri tarih boyunca sabit varsayılır."].join("\n");
+  $("reportText").textContent=currentReport;renderEmployeeTable();
+}
+function renderEmployeeTable(){
+  const search=$("search").value.trim().toLocaleLowerCase("tr");
+  const rows=state.employees.filter(r=>(r.id+" "+r.dept).toLocaleLowerCase("tr").includes(search));
+  const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE));page=Math.max(0,Math.min(page,pages-1));
+  $("employeeTable").replaceChildren();
+  rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).forEach(r=>{
+    const tr=addRow("employeeTable",[r.id,r.dept,r.hire,r.exit||"Aktif",format(r.salary)+" ₺",r.sat,r.ot?"Evet":"Hayır"]);
+    const td=document.createElement("td"),edit=document.createElement("button"),del=document.createElement("button");
+    edit.textContent="Düzenle";edit.className="secondary";edit.onclick=()=>openEmployee(r);
+    del.textContent="Sil";del.className="danger";del.style.marginLeft="5px";
+    del.onclick=()=>{if(!confirm(r.id+" kaydı silinsin mi?"))return;state.employees=state.employees.filter(x=>x.id!==r.id);saveAndRender("Çalışan kaydı silindi.")};
+    td.append(edit,del);tr.appendChild(td);
+  });
+  $("pageInfo").textContent="Sayfa "+(page+1)+"/"+pages+" · "+rows.length+" kayıt";
+  $("prevPage").disabled=page===0;$("nextPage").disabled=page>=pages-1;
+}
+function openEmployee(r=null){
+  editingId=r?r.id:null;$("formTitle").textContent=r?"Çalışanı düzenle":"Çalışan ekle";
+  $("employeeError").textContent="";$("empId").value=r?r.id:"C"+String(Date.now()).slice(-8);
+  $("empId").readOnly=Boolean(r);$("empDept").value=r?r.dept:"";$("empHire").value=r?r.hire:"";
+  $("empExit").value=r?r.exit:"";$("empSalary").value=r?r.salary:"";$("empSat").value=r?r.sat:3;$("empOt").value=r?r.ot:0;
+  $("employeeDialog").showModal();
+}
+$("employeeForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const r={id:$("empId").value.trim(),dept:$("empDept").value.trim(),hire:$("empHire").value,exit:$("empExit").value,
+    salary:Number($("empSalary").value),sat:Number($("empSat").value),ot:Number($("empOt").value)};
+  try{
+    validateEmployee(r);
+    if(state.employees.some(x=>x.id===r.id&&x.id!==editingId))throw new Error("Bu çalışan ID zaten kullanılıyor.");
+    if(editingId!==null)state.employees=state.employees.map(x=>x.id===editingId?r:x);
+    else state.employees.push(r);
+    state.sample=false;$("employeeDialog").close();saveAndRender("Çalışan kaydı güncellendi.");
+  }catch(err){$("employeeError").textContent=err.message}
+});
+function csvEscape(v){return '"'+String(v??"").replace(/"/g,'""')+'"'}
+function download(name,content,type){
+  const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement("a");
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function employeeCSV(rows){
+  const lines=[CSV_HEADERS,...rows.map(r=>[r.id,r.dept,r.hire,r.exit,r.salary,r.sat,r.ot])];
+  return "\uFEFF"+lines.map(row=>row.map(csvEscape).join(",")).join("\r\n");
+}
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,"");
+  const firstLine=text.split(/\r?\n/,1)[0],delimiter=firstLine.includes(";")?";":",";
+  const rows=[];let row=[],field="",quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(c==='"'){
+      if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted;
+    }else if(c===delimiter&&!quoted){row.push(field);field=""}
+    else if((c==="\n"||c==="\r")&&!quoted){
+      if(c==="\r"&&text[i+1]==="\n")i++;
+      row.push(field);if(row.some(x=>x.trim()!==""))rows.push(row);row=[];field="";
+    }else field+=c;
+  }
+  if(quoted)throw new Error("CSV tırnak biçimi hatalı.");
+  row.push(field);if(row.some(x=>x.trim()!==""))rows.push(row);return rows;
+}
+$("fileInput").addEventListener("change",async e=>{
+  const file=e.target.files[0];if(!file)return;
+  try{
+    const rows=parseCSV(await file.text());if(rows.length<2)throw new Error("CSV içinde kayıt bulunamadı.");
+    const headers=rows[0].map(x=>x.trim().toLowerCase());
+    if(!CSV_HEADERS.every(h=>headers.includes(h)))throw new Error("CSV sütunları şablonla eşleşmiyor.");
+    const imported=rows.slice(1).map((row,i)=>{
+      const get=h=>(row[headers.indexOf(h)]??"").trim();
+      if(["aylik_ucret","memnuniyet","fazla_mesai"].some(h=>get(h)===""))throw new Error((i+2)+". satırda eksik değer var.");
+      const r={id:get("id"),dept:get("departman"),hire:get("ise_giris"),exit:get("ayrilis"),
+        salary:Number(get("aylik_ucret").replace(",",".")),sat:Number(get("memnuniyet")),ot:Number(get("fazla_mesai"))};
+      try{validateEmployee(r)}catch(err){throw new Error((i+2)+". satır: "+err.message)}return r;
+    });
+    if(new Set(imported.map(r=>r.id)).size!==imported.length)throw new Error("CSV içinde tekrarlı ID var.");
+    if(!confirm(imported.length+" kayıt içe aktarılacak. Mevcut çalışan verileri değiştirilecek. Devam edilsin mi?"))return;
+    state.employees=imported;state.sample=false;page=0;$("search").value="";saveAndRender("CSV başarıyla yüklendi.");
+  }catch(err){notify(err.message)}finally{e.target.value=""}
+});
+$("openSettings").onclick=()=>{$("companyName").value=state.company;$("targetRate").value=state.target;$("settingsDialog").showModal()};
+$("settingsForm").addEventListener("submit",e=>{
+  e.preventDefault();const name=$("companyName").value.trim(),target=Number($("targetRate").value);
+  if(!name||!Number.isFinite(target)||target<0||target>1000){notify("Şirket adı veya hedef oran geçersiz.");return}
+  state.company=name;state.target=target;$("settingsDialog").close();saveAndRender("Şirket ayarları kaydedildi.");
+});
+document.querySelectorAll(".tabs button").forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b===btn));
+    ["overview","analysis","management","report","method"].forEach(id=>{$(id).hidden=id!==btn.dataset.tab});
+  };
+});
+$("year").onchange=render;$("department").onchange=render;
+$("resetFilters").onclick=()=>{
+  $("department").value="Tümü";const years=getAvailableYears(),current=new Date().getFullYear();
+  $("year").value=String(years.find(y=>y<current)??years[0]);render();
+};
+$("addEmployee").onclick=()=>openEmployee();
+$("cancelEmployee").onclick=()=>$("employeeDialog").close();
+$("cancelSettings").onclick=()=>$("settingsDialog").close();
+$("search").oninput=()=>{page=0;renderEmployeeTable()};
+$("prevPage").onclick=()=>{page=Math.max(0,page-1);renderEmployeeTable()};
+$("nextPage").onclick=()=>{page++;renderEmployeeTable()};
+$("importBtn").onclick=()=>$("fileInput").click();
+$("exportEmployees").onclick=()=>download("calisan_verileri.csv",employeeCSV(state.employees),"text/csv;charset=utf-8");
+$("templateBtn").onclick=()=>download("calisan_sablonu.csv",employeeCSV([{id:"C001",dept:"Satış",hire:"2024-01-15",exit:"",salary:45000,sat:4,ot:0}]),"text/csv;charset=utf-8");
+$("downloadReport").onclick=()=>download("ik_raporu_"+$("year").value+".md",currentReport,"text/markdown;charset=utf-8");
+$("downloadSummary").onclick=()=>{
+  const rows=[["departman","baslangic","bitis","giris","ayrilan","ortalama_calisan","devir_yuzde"],
+    ...currentDeptStats.map(d=>[d.dept,d.beginning,d.ending,d.hires,d.exits,d.average.toFixed(2),d.rate===null?"":d.rate.toFixed(2)])];
+  download("departman_analizi_"+$("year").value+".csv","\uFEFF"+rows.map(r=>r.map(csvEscape).join(",")).join("\r\n"),"text/csv;charset=utf-8");
+};
+refreshFilters();render();
+</script>
+</body>
+</html>
